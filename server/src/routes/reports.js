@@ -8,9 +8,11 @@ const { make } = require('../middleware/rateLimit');
 const { LIMITS } = require('../services/classifier');
 const { summarize, autoNote } = require('../services/summary');
 const { logEvent } = require('../services/audit');
+const { buildReportPdf } = require('../services/reportPdf');
 
 const TYPES = Object.keys(LIMITS);
 const limiter = make(15 * 60 * 1000, 20, 'Too many reports in a short time');
+const pdfLimiter = make(15 * 60 * 1000, 60, 'Too many PDF downloads in a short time');
 const day = z.string().refine((v) => !Number.isNaN(Date.parse(v)), 'Dates must look like 2026-10-15');
 
 const schema = z.object({
@@ -79,6 +81,22 @@ router.get('/:id', async (req, res, next) => {
     const r = Number.isInteger(id) ? await prisma.report.findFirst({ where: { id, userId: req.user.id } }) : null;
     if (!r) throw new AppError(404, 'NOT_FOUND', 'Report not found');
     res.json({ report: open(r) });
+  } catch (err) { next(err); }
+});
+
+// A saved report as a PDF file. ?tz=Africa/Lagos makes the times match the viewer's clock.
+router.get('/:id/pdf', pdfLimiter, async (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+    const r = Number.isInteger(id) ? await prisma.report.findFirst({ where: { id, userId: req.user.id } }) : null;
+    if (!r) throw new AppError(404, 'NOT_FOUND', 'Report not found');
+    const bytes = await buildReportPdf(JSON.parse(r.summary), { timeZone: req.query.tz });
+    // the file name comes from the stored dates, never from user text, so it is always safe in a header
+    const name = `life-track-report-${r.fromDate.toISOString().slice(0, 10)}-to-${r.toDate.toISOString().slice(0, 10)}.pdf`;
+    logEvent(req.user.id, 'REPORT_PDF', { id: r.id });
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${name}"`);
+    res.send(Buffer.from(bytes));
   } catch (err) { next(err); }
 });
 

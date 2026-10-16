@@ -93,6 +93,25 @@ Add to the QA checklist:
 - [ ] Change password: a wrong current password shows an error and you stay logged in; a correct one works, and a second browser that was logged in is logged out
 - [ ] Delete my account: wrong password is refused; typing `delete` in lowercase is refused; the correct password and `DELETE` returns you to the login page with a confirmation, and logging in again fails
 
+## PDF, reminders, install and 112 (Sprint 7)
+
+| Method | Route | What |
+|---|---|---|
+| GET | /api/v1/reports/:id/pdf?tz=Africa/Lagos | a saved report as a PDF file. `tz` makes the times match the viewer's clock; an unknown zone falls back to UTC |
+
+- **PDF** is built on the server with `pdf-lib` (pure JavaScript, no browser or system tools needed, so it works on free hosting). It mirrors the on-screen report: patient details, readings summary, flagged readings (header repeats across pages), automatic notes, patient notes, disclaimer, and "Page x of y" on every page. The file name comes from the stored dates, never from user text.
+- **PDF limitation:** the built-in PDF fonts only cover Western European letters. Accents they cannot draw are dropped ("ọ" prints as "o") and anything else (emoji, other scripts) prints as "?". Printing the report from the browser keeps every character. Embedding a Unicode font would fix it fully.
+- **Reminder banner** on Home: appears only if you already have readings and none were logged today (by your own clock). "Not today" hides it until tomorrow, remembered per account in this browser.
+- **Install on your phone:** `manifest.json`, icons in `client/assets/`, and a tiny `sw.js`. The service worker deliberately caches nothing, because this is health data and a cached copy could show stale or someone else's readings. Chrome and Android offer an Install button (Reports > Install on your phone); on iPhone use Safari's Share > Add to Home Screen.
+- **112 button** on the SOS screen is a plain `tel:` link. 112 is the emergency number in Nigeria and across Europe. It is fixed for now; making it editable per user would need a database change.
+
+Add to the QA checklist:
+- [ ] Open a saved report, tap **Download PDF**: the file opens, shows your details, and has no missing pages
+- [ ] Put a name with accents (Adébáyọ̀) in your profile, make a report, download the PDF: the name appears without crashing
+- [ ] Log in on a day you have not taken a reading: the reminder shows; **Not today** hides it and it stays hidden after a refresh
+- [ ] SOS screen: **Call emergency services (112)** opens your phone's dialler with 112
+- [ ] On a phone: Add to Home Screen, open it from the icon, and it opens without the browser bar
+
 ## Deploying for free (Render web service + Neon database)
 
 Cost: $0. Render hosts the app and Neon hosts the database. Render's own free database is deleted after 30 days, so we do not use it.

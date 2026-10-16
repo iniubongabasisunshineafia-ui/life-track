@@ -219,19 +219,36 @@ function authView() {
 }
 
 /* ---------- home ---------- */
+// "You haven't logged anything today": only for people who already track, once a day, and dismissible.
+const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch { /* storage blocked, fine */ } };
+function showReminder(box, latest) {
+  const readings = Object.values(latest).filter(Boolean);
+  const today = ymd(new Date());
+  const key = `lt_reminder_off_${state.user.id}`;
+  if (!readings.length || readings.some((r) => ymd(new Date(r.recordedAt)) === today) || lsGet(key) === today) return;
+  box.replaceChildren(h('section', { class: 'reminder', 'aria-label': 'Reminder' },
+    h('div', {}, h('b', {}, "You haven't logged a reading today"), h('p', { class: 'muted mb-0' }, 'A quick reading keeps your trends and reports accurate.')),
+    h('div', { class: 'reminder-actions' },
+      h('button', { class: 'btn-lt', type: 'button', onclick: () => go('measure') }, 'Measure now'),
+      h('button', { class: 'link-btn', type: 'button', onclick: () => { lsSet(key, today); box.replaceChildren(); } }, 'Not today'))));
+}
+
 function homeView() {
   const first = (state.user.profile?.fullName || 'there').split(' ')[0];
   const hero = h('div', { class: 'hero' }, h('p', { class: 'mb-1', style: 'opacity:.92' }, 'Heart rate'), h('div', { class: 'big' }, '--'));
   const tiles = h('div', { class: 'tiles', 'aria-busy': 'true' }, [0, 1, 2, 3].map(() => h('div', { class: 'tile' }, h('div', { class: 'skeleton', style: 'height:12px;width:60%' }), h('div', { class: 'skeleton', style: 'height:22px;width:45%;margin-top:10px' }))));
+  const reminder = h('div');
   const root = h('div', {},
     h('div', { class: 'head' },
       h('div', {}, h('p', { class: 'muted mb-1' }, 'Welcome back'), h('h1', {}, `Hi, ${first}`)),
       h('div', { class: 'd-flex gap-2' }, h('button', { class: 'icon-btn', 'aria-label': 'Switch between light and dark theme', onclick: toggleTheme }, 'Theme'), h('button', { class: 'icon-btn', onclick: logout }, 'Log out'))),
     state.user.isDemo && h('p', { class: 'muted' }, 'Demo account: sample data, cleared after a day.'),
-    hero, tiles);
+    reminder, hero, tiles);
 
   api('/readings/latest').then(({ latest }) => {
     tiles.replaceChildren(); tiles.removeAttribute('aria-busy');
+    showReminder(reminder, latest);
     const hr = latest.HEART_RATE;
     hero.replaceChildren(
       h('p', { class: 'mb-1', style: 'opacity:.92' }, 'Heart rate'),
@@ -716,7 +733,9 @@ function sosView() {
   sosCleanup = () => { cancelAnimationFrame(holdRaf); clearInterval(tick); if (overlay) overlay.remove(); };
   loadContacts(); loadOutbox();
   return h('div', {},
-    h('div', { class: 'head' }, h('div', {}, h('h1', {}, 'Emergency'), h('p', { class: 'muted mb-0' }, 'In a real emergency, call your local emergency number.'))),
+    h('div', { class: 'head' }, h('div', {}, h('h1', {}, 'Emergency'), h('p', { class: 'muted mb-0' }, 'In a real emergency, call for help first.'))),
+    h('a', { class: 'call-btn', href: 'tel:112', 'aria-label': 'Call emergency services on 112' }, 'Call emergency services (112)'),
+    h('p', { class: 'fine text-center' }, '112 is the emergency number in Nigeria and across Europe. Elsewhere, dial your local number. The SOS button below only alerts your saved contacts, and it is simulated.'),
     h('div', { class: 'sos-wrap' }, btn, label), msg,
     h('h2', { class: 'mb-2' }, 'Emergency contacts'), contactsBox,
     h('h2', { class: 'mt-3 mb-1' }, 'Sent alerts'), h('p', { class: 'muted' }, 'Simulated: messages show up here and are never actually sent.'), outbox);
@@ -757,8 +776,9 @@ function reportsView() {
   const show = (report) => {
     $('#print-root').replaceChildren(reportSheet(report.summary)); // separate copy so printing ignores the app chrome
     root.replaceChildren(
-      h('div', { class: 'd-flex gap-2 mb-3' }, h('button', { class: 'btn-soft', onclick: () => { $('#print-root').replaceChildren(); home(); } }, 'Back'),
-        h('button', { class: 'btn-lt', onclick: () => window.print() }, 'Print or save PDF')),
+      h('div', { class: 'rep-actions' }, h('button', { class: 'btn-soft', onclick: () => { $('#print-root').replaceChildren(); home(); } }, 'Back'),
+        h('a', { class: 'btn-lt', href: `/api/v1/reports/${report.id}/pdf?tz=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC')}`, download: '' }, 'Download PDF'),
+        h('button', { class: 'btn-soft', onclick: () => window.print() }, 'Print')),
       reportSheet(report.summary));
     $('#screen').scrollTop = 0;
   };
@@ -766,7 +786,7 @@ function reportsView() {
     const saved = h('div');
     root.replaceChildren(
       h('div', { class: 'head' }, h('div', {}, h('h1', {}, 'Reports'), h('p', { class: 'muted mb-0' }, 'A summary to print or show your doctor'))),
-      reportBuilder(show), profileCard(), activityCard(), accountCard(), h('h2', { class: 'mt-3 mb-2' }, 'Saved reports'), saved);
+      reportBuilder(show), profileCard(), activityCard(), accountCard(), installCard(), h('h2', { class: 'mt-3 mb-2' }, 'Saved reports'), saved);
     api('/reports').then(({ reports }) => saved.replaceChildren(...(reports.length ? reports.map((r) => h('div', { class: 'row-r' },
       h('div', { class: 'top' }, h('div', {}, h('b', {}, `${dateOnly(r.fromDate)} to ${dateOnly(r.toDate)}`), h('div', { class: 'muted' }, `${r.metrics.length} metrics, made ${when(r.createdAt)}`)),
         h('button', { class: 'link-btn', onclick: async () => { try { show((await api(`/reports/${r.id}`)).report); } catch (e) { showError(saved, e); } } }, 'Open')))) : [h('p', { class: 'muted' }, 'Nothing saved yet.')])))
@@ -821,6 +841,27 @@ function profileCard() {
       note, h('button', { class: 'btn-lt', type: 'submit' }, 'Save details')));
   }).catch((e) => showError(body, e));
   return card;
+}
+
+/* ---------- install on a phone ---------- */
+let installEvt = null; // Chrome/Edge/Android hand us this when the app can be installed
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; document.querySelectorAll('.install-btn').forEach((b) => { b.hidden = false; }); });
+window.addEventListener('appinstalled', () => { installEvt = null; document.querySelectorAll('.install-btn').forEach((b) => { b.hidden = true; }); });
+
+function installCard() {
+  const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  const btn = h('button', { class: 'btn-lt install-btn', type: 'button', hidden: !installEvt, onclick: async () => {
+    if (!installEvt) return;
+    installEvt.prompt();
+    await installEvt.userChoice;
+    installEvt = null; btn.hidden = true;
+  } }, 'Install Life Track');
+  return h('details', { class: 'lt-card' }, h('summary', { class: 'fw-bold' }, 'Install on your phone'),
+    h('div', { class: 'mt-3' }, installed
+      ? h('p', { class: 'muted mb-0' }, 'Life Track is already installed on this device.')
+      : [btn,
+        h('p', { class: 'muted mt-2' }, 'iPhone or iPad (Safari): tap the Share button, then Add to Home Screen.'),
+        h('p', { class: 'muted mb-0' }, 'Android (Chrome): tap the menu with the three dots, then Install app or Add to Home screen.')]));
 }
 
 /* ---------- account and privacy ---------- */
@@ -881,7 +922,7 @@ function accountCard() {
 }
 
 /* ---------- activity log + desktop side panel ---------- */
-const EVENT_TEXT = { REGISTER: 'Account created', LOGIN: 'Logged in', EXPORT: 'Readings exported', REPORT: 'Report generated', SOS: 'Emergency alert sent', DATA_EXPORT: 'Downloaded a copy of your data', PASSWORD_CHANGE: 'Password changed' };
+const EVENT_TEXT = { REGISTER: 'Account created', LOGIN: 'Logged in', EXPORT: 'Readings exported', REPORT: 'Report generated', SOS: 'Emergency alert sent', DATA_EXPORT: 'Downloaded a copy of your data', PASSWORD_CHANGE: 'Password changed', REPORT_PDF: 'Report downloaded as PDF' };
 const eventText = (a) => {
   const base = EVENT_TEXT[a.event] || a.event;
   if (a.event === 'EXPORT' && a.meta?.format) return `${base} (${a.meta.format.toUpperCase()})`;
@@ -946,4 +987,5 @@ function renderPanel() {
   setTheme(saved || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
   try { state.user = (await api('/auth/me')).user; } catch { /* not logged in */ }
   render();
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => { /* installing is optional */ });
 })();

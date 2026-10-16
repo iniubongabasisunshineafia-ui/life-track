@@ -204,3 +204,17 @@ details > summary { cursor: pointer; }
 .btn-outline-danger { border: 1.5px solid var(--crit-solid); background: none; color: var(--crit); border-radius: 14px; padding: 11px 16px; font-weight: 700; min-height: 44px; }
 .btn-danger-lt { display: block; width: 100%; border: 0; border-radius: 14px; padding: 13px; font-weight: 700; background: var(--crit-solid); color: #fff; min-height: 44px; margin-bottom: 6px; }
 .danger-zone form[hidden], .danger-zone button[hidden] { display: none; }
+
+/* ---------- reminder, call button, report actions ---------- */
+.reminder { display: flex; flex-direction: column; gap: 10px; background: var(--accent-soft); border-left: 4px solid var(--accent-ink); border-radius: 14px; padding: 14px; margin-bottom: 14px; }
+.reminder b { display: block; margin-bottom: 2px; }
+.reminder-actions { display: flex; align-items: center; gap: 12px; }
+.reminder-actions .btn-lt { width: auto; padding: 10px 18px; box-shadow: none; }
+.call-btn { display: block; text-align: center; text-decoration: none; background: var(--crit-solid); color: #fff; font-weight: 700; border-radius: 16px; padding: 15px; min-height: 48px; margin-bottom: 8px; }
+.call-btn:hover { color: #fff; }
+.rep-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.rep-actions > * { flex: 1 1 auto; width: auto; }
+a.btn-lt, a.btn-soft { display: inline-block; text-align: center; text-decoration: none; }
+a.btn-lt { color: #fff; }
+.install-btn[hidden] { display: none; }
+@media print { .reminder, .call-btn, .rep-actions { display: none !important; } }
