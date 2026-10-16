@@ -8,5 +8,6 @@ router.use('/alerts', require('./alerts'));
 router.use('/profile', require('./profile'));
 router.use('/reports', require('./reports'));
 router.use('/activity', require('./activity'));
+router.use('/account', require('./account'));
 
 module.exports = router;

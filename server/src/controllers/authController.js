@@ -6,6 +6,7 @@ const config = require('../config');
 const AppError = require('../utils/AppError');
 const { logEvent } = require('../services/audit');
 const { seedReadings } = require('../services/demoData');
+const pwVersion = require('../utils/pwVersion');
 
 const DUMMY_HASH = bcrypt.hashSync('not-a-real-password', 10);
 
@@ -19,11 +20,15 @@ function cookieOptions(maxAge) {
 }
 
 function issueToken(res, user, maxAge = config.cookieMaxAgeMs) {
-  const token = jwt.sign({ sub: user.id, role: user.role }, config.jwtSecret, {
+  const token = jwt.sign({ sub: user.id, role: user.role, pv: pwVersion(user.passwordHash) }, config.jwtSecret, {
     expiresIn: Math.floor(maxAge / 1000),
   });
   res.cookie(config.cookieName, token, cookieOptions(maxAge));
 }
+
+// shared with the account routes (password change re-issues the cookie; deletion clears it)
+exports.issueToken = issueToken;
+exports.cookieOptions = cookieOptions;
 
 function publicUser(user, profile) {
   return {

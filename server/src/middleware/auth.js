@@ -2,6 +2,7 @@ const jwt = require('jsonwebtoken');
 const config = require('../config');
 const prisma = require('../db');
 const AppError = require('../utils/AppError');
+const pwVersion = require('../utils/pwVersion');
 
 async function requireAuth(req, res, next) {
   try {
@@ -17,6 +18,12 @@ async function requireAuth(req, res, next) {
 
     const user = await prisma.user.findUnique({ where: { id: payload.sub } });
     if (!user) throw new AppError(401, 'INVALID_TOKEN', 'Account no longer exists');
+
+    // Tokens issued before a password change carry the old fingerprint. (Tokens from before this
+    // check existed have none and simply run out on their own within 7 days.)
+    if (payload.pv !== undefined && payload.pv !== pwVersion(user.passwordHash)) {
+      throw new AppError(401, 'INVALID_TOKEN', 'Your password was changed. Please log in again.');
+    }
 
     req.user = user;
     next();

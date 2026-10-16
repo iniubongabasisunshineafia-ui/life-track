@@ -72,6 +72,27 @@ SOS is a simulation: nothing is sent to anyone. To make it real later, plug an S
 
 On screens 1200px wide and up the layout is: navigation, phone frame, and a right-hand "At a glance" panel (recent readings table, export shortcuts, recent activity). Below 1200px the panel is hidden and makes no requests.
 
+## Account and privacy (Sprint 6)
+
+| Method | Route | What |
+|---|---|---|
+| GET | /api/v1/account/export | downloads everything we hold about you as one JSON file (never the password hash) |
+| POST | /api/v1/account/password | `{currentPassword, newPassword}`. Logs out every other device, keeps this one |
+| POST | /api/v1/account/delete | `{password, confirm: "DELETE"}`. Permanently erases the account and all its data |
+
+Details worth knowing:
+- Deleting removes the profile, readings (and their edit history), contacts, alerts, reports **and the activity log**. Nothing is kept.
+- A wrong password returns **403**, not 401, because the app treats 401 as "your session ended" and would log you out.
+- Wrong-password attempts on these two routes are limited to 8 per 15 minutes, so a stolen session cannot be used to guess the password.
+- "Log out other devices" works by putting a short fingerprint of the password hash inside the login cookie. Cookies issued before this feature existed have no fingerprint and simply expire within 7 days.
+- Demo accounts have no password: they cannot change one, and can delete themselves by typing DELETE.
+- `POST` is used for deletion because some proxies drop request bodies on `DELETE`.
+
+Add to the QA checklist:
+- [ ] Reports screen > Account and privacy > Download my data saves a `.json` file with your readings and contacts in it
+- [ ] Change password: a wrong current password shows an error and you stay logged in; a correct one works, and a second browser that was logged in is logged out
+- [ ] Delete my account: wrong password is refused; typing `delete` in lowercase is refused; the correct password and `DELETE` returns you to the login page with a confirmation, and logging in again fails
+
 ## Deploying for free (Render web service + Neon database)
 
 Cost: $0. Render hosts the app and Neon hosts the database. Render's own free database is deleted after 30 days, so we do not use it.

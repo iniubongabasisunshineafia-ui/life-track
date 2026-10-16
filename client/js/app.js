@@ -112,7 +112,7 @@ function go(view) {
 function sessionExpired() {
   state.user = null;
   state.view = 'home';
-  state.notice = 'Your session expired. Please log in again.';
+  state.notice = { text: 'Your session expired. Please log in again.', tone: 'err' };
   render();
 }
 
@@ -201,7 +201,7 @@ function authView() {
       h('div', { style: 'padding-top:6vh' }),
       h('h1', {}, 'Life Track'),
       h('p', { class: 'muted mb-4' }, 'Log your vitals and keep them ready for your doctor.'),
-      notice ? h('p', { class: 'err mb-3', role: 'status' }, notice) : '', // '' not null: the browser's replaceChildren() would print "null"
+      notice ? h('p', { class: `${notice.tone === 'ok' ? 'ok-note' : 'err'} mb-3`, role: 'status' }, notice.text) : '', // '' not null: the browser's replaceChildren() would print "null"
       h('div', { class: 'seg', role: 'group', 'aria-label': 'Log in or sign up' },
         h('button', { type: 'button', 'aria-pressed': String(mode === 'login'), onclick: () => { mode = 'login'; draw(); } }, 'Log in'),
         h('button', { type: 'button', 'aria-pressed': String(mode === 'register'), onclick: () => { mode = 'register'; draw(); } }, 'Sign up')),
@@ -766,7 +766,7 @@ function reportsView() {
     const saved = h('div');
     root.replaceChildren(
       h('div', { class: 'head' }, h('div', {}, h('h1', {}, 'Reports'), h('p', { class: 'muted mb-0' }, 'A summary to print or show your doctor'))),
-      reportBuilder(show), profileCard(), activityCard(), h('h2', { class: 'mt-3 mb-2' }, 'Saved reports'), saved);
+      reportBuilder(show), profileCard(), activityCard(), accountCard(), h('h2', { class: 'mt-3 mb-2' }, 'Saved reports'), saved);
     api('/reports').then(({ reports }) => saved.replaceChildren(...(reports.length ? reports.map((r) => h('div', { class: 'row-r' },
       h('div', { class: 'top' }, h('div', {}, h('b', {}, `${dateOnly(r.fromDate)} to ${dateOnly(r.toDate)}`), h('div', { class: 'muted' }, `${r.metrics.length} metrics, made ${when(r.createdAt)}`)),
         h('button', { class: 'link-btn', onclick: async () => { try { show((await api(`/reports/${r.id}`)).report); } catch (e) { showError(saved, e); } } }, 'Open')))) : [h('p', { class: 'muted' }, 'Nothing saved yet.')])))
@@ -823,8 +823,65 @@ function profileCard() {
   return card;
 }
 
+/* ---------- account and privacy ---------- */
+function accountCard() {
+  const demo = state.user.isDemo;
+
+  // 1. download everything
+  const download = h('section', { class: 'mt-3', 'aria-labelledby': 'ac-dl' },
+    h('h3', { id: 'ac-dl', class: 'mb-1' }, 'Download my data'),
+    h('p', { class: 'muted' }, 'One file with your profile, readings, contacts, reports and activity.'),
+    h('a', { class: 'btn-soft', href: '/api/v1/account/export', download: '' }, 'Download my data (JSON)'));
+
+  // 2. change password
+  const pwNote = h('div', { 'aria-live': 'polite' });
+  const pwForm = h('form', { onsubmit: async (e) => {
+    e.preventDefault();
+    const f = Object.fromEntries(new FormData(e.target));
+    if (f.newPassword !== f.confirmPassword) { showError(pwNote, new Error('The two new passwords do not match')); return; }
+    try {
+      await api('/account/password', { method: 'POST', body: { currentPassword: f.currentPassword, newPassword: f.newPassword } });
+      e.target.reset();
+      pwNote.replaceChildren(h('p', { class: 'ok-note' }, 'Password changed. Your other devices have been logged out.'));
+    } catch (er) { showError(pwNote, er); }
+  } },
+    field('Current password', 'currentPassword', 'password', { id: 'ac-cur', autocomplete: 'current-password' }),
+    field('New password (8 or more characters)', 'newPassword', 'password', { id: 'ac-new', autocomplete: 'new-password', minlength: 8 }),
+    field('Repeat new password', 'confirmPassword', 'password', { id: 'ac-new2', autocomplete: 'new-password', minlength: 8 }),
+    pwNote, h('button', { class: 'btn-lt', type: 'submit' }, 'Change password'));
+  const password = h('section', { class: 'mt-4', 'aria-labelledby': 'ac-pw' },
+    h('h3', { id: 'ac-pw', class: 'mb-2' }, 'Change password'),
+    demo ? h('p', { class: 'muted' }, 'Demo accounts have no password to change.') : pwForm);
+
+  // 3. delete everything
+  const delNote = h('div', { 'aria-live': 'polite' });
+  const delForm = h('form', { hidden: true, onsubmit: async (e) => {
+    e.preventDefault();
+    const f = Object.fromEntries(new FormData(e.target));
+    try {
+      await api('/account/delete', { method: 'POST', body: { password: f.password, confirm: f.confirm } });
+      state.user = null; state.view = 'home';
+      state.notice = { text: 'Your account and all its data have been permanently deleted.', tone: 'ok' };
+      render();
+      announce('Your account was deleted');
+    } catch (er) { showError(delNote, er); }
+  } },
+    !demo && field('Your password', 'password', 'password', { id: 'ac-delpw', autocomplete: 'current-password' }),
+    field('Type DELETE to confirm', 'confirm', 'text', { id: 'ac-delword', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false' }),
+    delNote,
+    h('button', { class: 'btn-danger-lt', type: 'submit' }, 'Permanently delete my account'),
+    h('button', { class: 'link-btn', type: 'button', onclick: () => { delForm.hidden = true; reveal.hidden = false; reveal.focus(); } }, 'Keep my account'));
+  const reveal = h('button', { class: 'btn-outline-danger', type: 'button', onclick: () => { delForm.hidden = false; reveal.hidden = true; $('#ac-delword').focus(); } }, 'Delete my account...');
+  const danger = h('section', { class: 'danger-zone mt-4', 'aria-labelledby': 'ac-del' },
+    h('h3', { id: 'ac-del', class: 'mb-1' }, 'Delete my account'),
+    h('p', { class: 'muted' }, 'This permanently erases your profile, readings, contacts, reports, alerts and activity. It cannot be undone. Download your data first if you want a copy.'),
+    reveal, delForm);
+
+  return h('details', { class: 'lt-card' }, h('summary', { class: 'fw-bold' }, 'Account and privacy'), download, password, danger);
+}
+
 /* ---------- activity log + desktop side panel ---------- */
-const EVENT_TEXT = { REGISTER: 'Account created', LOGIN: 'Logged in', EXPORT: 'Readings exported', REPORT: 'Report generated', SOS: 'Emergency alert sent' };
+const EVENT_TEXT = { REGISTER: 'Account created', LOGIN: 'Logged in', EXPORT: 'Readings exported', REPORT: 'Report generated', SOS: 'Emergency alert sent', DATA_EXPORT: 'Downloaded a copy of your data', PASSWORD_CHANGE: 'Password changed' };
 const eventText = (a) => {
   const base = EVENT_TEXT[a.event] || a.event;
   if (a.event === 'EXPORT' && a.meta?.format) return `${base} (${a.meta.format.toUpperCase()})`;
