@@ -1,0 +1,19 @@
+# Render Blueprint (free web service). The database is NOT created here:
+# Render's free Postgres is deleted after 30 days, so we use a free Neon database instead.
+# During setup Render will ask you to paste DATABASE_URL (your Neon connection string).
+services:
+  - type: web
+    name: life-track
+    runtime: node
+    rootDir: server
+    plan: free
+    buildCommand: npm install && node scripts/use-postgres.js && npx prisma generate && npx prisma db push --skip-generate
+    startCommand: npm start
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false

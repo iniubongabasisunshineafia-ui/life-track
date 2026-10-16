@@ -1,0 +1,132 @@
+// Dev uses SQLite. For deployment, change provider to "postgresql"
+// and set DATABASE_URL to your Postgres connection string, then re-run migrations.
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           Int      @id @default(autoincrement())
+  email        String   @unique
+  passwordHash String
+  role         String   @default("PATIENT") // PATIENT | ADMIN
+  isDemo       Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  profile    Profile?
+  readings   Reading[]
+  contacts   Contact[]
+  alerts     Alert[]
+  reports    Report[]
+  auditLogs  AuditLog[]
+}
+
+model Profile {
+  id          Int       @id @default(autoincrement())
+  userId      Int       @unique
+  fullName    String
+  dob         DateTime?
+  sex         String?
+  heightCm    Float?
+  weightKg    Float?
+  bloodGroup  String?
+  allergies   String?
+  conditions  String?
+  medications String?
+  updatedAt   DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// One table for all metrics. BP uses value (systolic) + value2 (diastolic).
+model Reading {
+  id         Int       @id @default(autoincrement())
+  userId     Int
+  metricType String    // HEART_RATE | BLOOD_PRESSURE | SPO2 | TEMPERATURE | WEIGHT
+  value      Float
+  value2     Float?
+  unit       String
+  status     String    @default("NORMAL") // NORMAL | ELEVATED | CRITICAL
+  source     String    @default("MANUAL") // MANUAL | SIMULATED
+  note       String?
+  recordedAt DateTime  @default(now())
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  deletedAt  DateTime?
+
+  user   User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  audits ReadingAudit[]
+
+  @@index([userId, metricType, recordedAt])
+}
+
+model ReadingAudit {
+  id        Int      @id @default(autoincrement())
+  readingId Int
+  action    String   // EDIT | DELETE | RESTORE
+  oldValue  Float?
+  oldValue2 Float?
+  newValue  Float?
+  newValue2 Float?
+  createdAt DateTime @default(now())
+
+  reading Reading @relation(fields: [readingId], references: [id], onDelete: Cascade)
+}
+
+model Contact {
+  id           Int      @id @default(autoincrement())
+  userId       Int
+  name         String
+  relationship String?
+  phone        String
+  email        String?
+  priority     Int      @default(1)
+  createdAt    DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Alert {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  message   String
+  vitals    String?  // JSON snapshot of latest readings
+  latitude  Float?
+  longitude Float?
+  status    String   @default("SENT_MOCK") // SENT_MOCK | CANCELLED
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+model Report {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  fromDate  DateTime
+  toDate    DateTime
+  metrics   String   // comma-separated metric types
+  notes     String?
+  summary   String   // JSON snapshot generated at creation
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model AuditLog {
+  id        Int      @id @default(autoincrement())
+  userId    Int?
+  event     String   // LOGIN | LOGOUT | REGISTER | EXPORT | REPORT | SOS ...
+  meta      String?
+  createdAt DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+}
