@@ -201,7 +201,7 @@ function authView() {
       h('div', { style: 'padding-top:6vh' }),
       h('h1', {}, 'Life Track'),
       h('p', { class: 'muted mb-4' }, 'Log your vitals and keep them ready for your doctor.'),
-      notice && h('p', { class: 'err mb-3', role: 'status' }, notice),
+      notice ? h('p', { class: 'err mb-3', role: 'status' }, notice) : '', // '' not null: the browser's replaceChildren() would print "null"
       h('div', { class: 'seg', role: 'group', 'aria-label': 'Log in or sign up' },
         h('button', { type: 'button', 'aria-pressed': String(mode === 'login'), onclick: () => { mode = 'login'; draw(); } }, 'Log in'),
         h('button', { type: 'button', 'aria-pressed': String(mode === 'register'), onclick: () => { mode = 'register'; draw(); } }, 'Sign up')),
